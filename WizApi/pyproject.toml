@@ -1,0 +1,11 @@
+[project]
+name = "wizcontroller"
+version = "0.1.0"
+description = "A python API exposing endpoints for controlling WIZ smart lights over Wi-Fi. Developed for Raspberry Pi"
+readme = "README.md"
+requires-python = ">=3.11.15,<3.12"
+dependencies = [
+    "fastapi>=0.136.1",
+    "pywizlight>=0.6.3",
+    "uvicorn>=0.46.0",
+]
