@@ -56,7 +56,7 @@ class WizActionButton {
         dc.setColor(Graphics.COLOR_WHITE, fillColor);
         dc.drawText(
             x + (width / 2),
-            y + ((height - 25) / 2),
+            y + ((height - 30) / 2),
             Graphics.FONT_XTINY,
             label,
             Graphics.TEXT_JUSTIFY_CENTER
@@ -131,6 +131,7 @@ class WizRoomTile {
 class WizView extends WatchUi.View {
     var _focusIndex;
     var _scrollOffset;
+    var _followFocus;
     var _metrics;
     var _rooms;
     var _actions;
@@ -140,6 +141,7 @@ class WizView extends WatchUi.View {
         View.initialize();
         _focusIndex = 0;
         _scrollOffset = 0;
+        _followFocus = true;
         _metrics = new WizUiMetrics();
         _rooms = [
             new WizRoom("BEDROOM", "Off"),
@@ -165,7 +167,12 @@ class WizView extends WatchUi.View {
     }
 
     function onUpdate(dc as Dc) as Void {
-        updateScrollOffset(dc);
+        if (_followFocus) {
+            updateScrollOffsetForFocus(dc);
+        } else {
+            clampScrollOffset(dc);
+        }
+
         drawScreen(dc);
     }
 
@@ -175,6 +182,12 @@ class WizView extends WatchUi.View {
     function moveFocus(delta as Number) as Void {
         var actionCount = _rooms.size() * _actions.size();
         _focusIndex = (_focusIndex + delta + actionCount) % actionCount;
+        _followFocus = true;
+    }
+
+    function scrollBy(delta as Number) as Void {
+        _scrollOffset += delta;
+        _followFocus = false;
     }
 
     function getFocusedActionLabel() as String {
@@ -187,32 +200,28 @@ class WizView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
 
-        drawTiles(dc, width);
         drawTitle(dc, width);
+        drawTiles(dc, width);
     }
 
     function drawTitle(dc as Dc, width as Number) as Void {
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
-        dc.fillRectangle(0, 0, width, _metrics.titleHeight);
-
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.drawText(
             width / 2,
-            7,
+            20 - _scrollOffset,
             Graphics.FONT_XTINY,
-            "WIZ ROOMS",
+            "WIZ Lights",
             Graphics.TEXT_JUSTIFY_CENTER
         );
     }
 
     function drawTiles(dc as Dc, width as Number) as Void {
         var tileWidth = width - (_metrics.screenPadding * 2);
-        var listTop = _metrics.titleHeight;
 
         for (var roomIndex = 0; roomIndex < _tiles.size(); roomIndex++) {
-            var tileY = listTop + getTileContentY(roomIndex) - _scrollOffset;
+            var tileY = getTileContentY(roomIndex) - _scrollOffset;
 
-            if (tileY <= dc.getHeight() && tileY + _metrics.tileHeight >= listTop) {
+            if (tileY <= dc.getHeight() && tileY + _metrics.tileHeight >= 0) {
                 _tiles[roomIndex].draw(
                     dc,
                     _metrics.screenPadding,
@@ -224,27 +233,44 @@ class WizView extends WatchUi.View {
         }
     }
 
-    function updateScrollOffset(dc as Dc) as Void {
-        var viewportHeight = dc.getHeight() - _metrics.titleHeight;
+    function updateScrollOffsetForFocus(dc as Dc) as Void {
+        var viewportHeight = dc.getHeight();
         var focusedTileCenter = getTileContentY(getRoomIndexForFocus()) + (_metrics.tileHeight / 2);
         var desiredOffset = focusedTileCenter - (viewportHeight / 2);
+        _scrollOffset = clampScrollValue(desiredOffset, viewportHeight);
+    }
+
+    function clampScrollOffset(dc as Dc) as Void {
+        var viewportHeight = dc.getHeight();
+        _scrollOffset = clampScrollValue(_scrollOffset, viewportHeight);
+    }
+
+    function clampScrollValue(scrollValue as Number, viewportHeight as Number) as Number {
+        var maxOffset = getMaxScrollOffset(viewportHeight);
+
+        if (scrollValue < 0) {
+            return 0;
+        }
+
+        if (scrollValue > maxOffset) {
+            return maxOffset;
+        }
+
+        return scrollValue;
+    }
+
+    function getMaxScrollOffset(viewportHeight as Number) as Number {
         var maxOffset = getScrollableContentHeight(viewportHeight) - viewportHeight;
 
         if (maxOffset < 0) {
-            maxOffset = 0;
+            return 0;
         }
 
-        if (desiredOffset < 0) {
-            _scrollOffset = 0;
-        } else if (desiredOffset > maxOffset) {
-            _scrollOffset = maxOffset;
-        } else {
-            _scrollOffset = desiredOffset;
-        }
+        return maxOffset;
     }
 
     function getTileContentY(roomIndex as Number) as Number {
-        return _metrics.listTopPadding + (roomIndex * (_metrics.tileHeight + _metrics.tileGap));
+        return _metrics.titleHeight + _metrics.listTopPadding + (roomIndex * (_metrics.tileHeight + _metrics.tileGap));
     }
 
     function getScrollableContentHeight(viewportHeight as Number) as Number {
@@ -255,7 +281,7 @@ class WizView extends WatchUi.View {
             bottomPadding = 0;
         }
 
-        return _metrics.listTopPadding + tileListHeight + bottomPadding;
+        return _metrics.titleHeight + _metrics.listTopPadding + tileListHeight + bottomPadding;
     }
 
     function getRoomNameForFocus() as String {
