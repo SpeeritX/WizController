@@ -1,33 +1,285 @@
 import Toybox.Graphics;
+import Toybox.Lang;
 import Toybox.WatchUi;
 
+class WizUiMetrics {
+    var screenPadding;
+    var titleHeight;
+    var listTopPadding;
+    var tileHeight;
+    var tileGap;
+    var tilePadding;
+    var roomHeaderHeight;
+    var buttonGap;
+    var buttonHeight;
+
+    function initialize() {
+        screenPadding = 40;
+        titleHeight = 100;
+        listTopPadding = 4;
+        tileHeight = 170;
+        tileGap = 10;
+        tilePadding = 10;
+        roomHeaderHeight = 36;
+        buttonGap = 5;
+        buttonHeight = 48;
+    }
+}
+
+class WizRoom {
+    var name;
+    var status;
+
+    function initialize(roomName as String, roomStatus as String) {
+        name = roomName;
+        status = roomStatus;
+    }
+}
+
+class WizActionButton {
+    var label;
+
+    function initialize(actionLabel as String) {
+        label = actionLabel;
+    }
+
+    function draw(dc as Dc, x as Number, y as Number, width as Number, height as Number, focused as Boolean) as Void {
+        var fillColor = focused ? Graphics.COLOR_BLUE : Graphics.COLOR_BLACK;
+        var borderColor = focused ? Graphics.COLOR_WHITE : Graphics.COLOR_LT_GRAY;
+
+        dc.setColor(fillColor, Graphics.COLOR_DK_GRAY);
+        dc.fillRectangle(x, y, width, height);
+
+        dc.setColor(borderColor, Graphics.COLOR_DK_GRAY);
+        dc.drawRectangle(x, y, width, height);
+
+        dc.setColor(Graphics.COLOR_WHITE, fillColor);
+        dc.drawText(
+            x + (width / 2),
+            y + ((height - 25) / 2),
+            Graphics.FONT_XTINY,
+            label,
+            Graphics.TEXT_JUSTIFY_CENTER
+        );
+    }
+}
+
+class WizRoomTile {
+    var room;
+    var actions;
+    var metrics;
+
+    function initialize(roomModel, actionButtons, uiMetrics) {
+        room = roomModel;
+        actions = actionButtons;
+        metrics = uiMetrics;
+    }
+
+    function draw(dc as Dc, x as Number, y as Number, width as Number, focusActionIndex as Number) as Void {
+        var isOn = room.status == "On";
+
+        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_BLACK);
+        dc.fillRectangle(x, y, width, metrics.tileHeight);
+
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_BLACK);
+        dc.drawRectangle(x, y, width, metrics.tileHeight);
+
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_DK_GRAY);
+        dc.drawText(
+            x + metrics.tilePadding,
+            y + 7,
+            Graphics.FONT_XTINY,
+            room.name,
+            Graphics.TEXT_JUSTIFY_LEFT
+        );
+
+        dc.setColor(isOn ? Graphics.COLOR_GREEN : Graphics.COLOR_RED, Graphics.COLOR_DK_GRAY);
+        dc.drawText(
+            x + width - metrics.tilePadding,
+            y + 7,
+            Graphics.FONT_XTINY,
+            room.status,
+            Graphics.TEXT_JUSTIFY_RIGHT
+        );
+
+        drawActions(dc, x, y, width, focusActionIndex);
+    }
+
+    function drawActions(dc as Dc, x as Number, y as Number, width as Number, focusActionIndex as Number) as Void {
+        var buttonAreaX = x + metrics.tilePadding;
+        var buttonAreaY = y + metrics.roomHeaderHeight + metrics.tilePadding;
+        var buttonWidth = ((width - (metrics.tilePadding * 2) - metrics.buttonGap) / 2).toNumber();
+
+        for (var actionIndex = 0; actionIndex < actions.size(); actionIndex++) {
+            var col = actionIndex % 2;
+            var row = actionIndex < 2 ? 0 : 1;
+            var buttonX = buttonAreaX + (col * (buttonWidth + metrics.buttonGap));
+            var buttonY = buttonAreaY + (row * (metrics.buttonHeight + metrics.buttonGap));
+
+            actions[actionIndex].draw(
+                dc,
+                buttonX,
+                buttonY,
+                buttonWidth,
+                metrics.buttonHeight,
+                actionIndex == focusActionIndex
+            );
+        }
+    }
+}
+
 class WizView extends WatchUi.View {
+    var _focusIndex;
+    var _scrollOffset;
+    var _metrics;
+    var _rooms;
+    var _actions;
+    var _tiles;
 
     function initialize() {
         View.initialize();
+        _focusIndex = 0;
+        _scrollOffset = 0;
+        _metrics = new WizUiMetrics();
+        _rooms = [
+            new WizRoom("BEDROOM", "Off"),
+            new WizRoom("LIVING ROOM", "On")
+        ];
+        _actions = [
+            new WizActionButton("On"),
+            new WizActionButton("Off"),
+            new WizActionButton("Relax"),
+            new WizActionButton("Bright")
+        ];
+        _tiles = [];
+
+        for (var roomIndex = 0; roomIndex < _rooms.size(); roomIndex++) {
+            _tiles.add(new WizRoomTile(_rooms[roomIndex], _actions, _metrics));
+        }
     }
 
-    // Load your resources here
     function onLayout(dc as Dc) as Void {
-        setLayout(Rez.Layouts.MainLayout(dc));
     }
 
-    // Called when this View is brought to the foreground. Restore
-    // the state of this View and prepare it to be shown. This includes
-    // loading resources into memory.
     function onShow() as Void {
     }
 
-    // Update the view
     function onUpdate(dc as Dc) as Void {
-        // Call the parent onUpdate function to redraw the layout
-        View.onUpdate(dc);
+        updateScrollOffset(dc);
+        drawScreen(dc);
     }
 
-    // Called when this View is removed from the screen. Save the
-    // state of this View here. This includes freeing resources from
-    // memory.
     function onHide() as Void {
     }
 
+    function moveFocus(delta as Number) as Void {
+        var actionCount = _rooms.size() * _actions.size();
+        _focusIndex = (_focusIndex + delta + actionCount) % actionCount;
+    }
+
+    function getFocusedActionLabel() as String {
+        return getRoomNameForFocus() + " " + getActionNameForFocus();
+    }
+
+    function drawScreen(dc as Dc) as Void {
+        var width = dc.getWidth();
+
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        dc.clear();
+
+        drawTiles(dc, width);
+        drawTitle(dc, width);
+    }
+
+    function drawTitle(dc as Dc, width as Number) as Void {
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        dc.fillRectangle(0, 0, width, _metrics.titleHeight);
+
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        dc.drawText(
+            width / 2,
+            7,
+            Graphics.FONT_XTINY,
+            "WIZ ROOMS",
+            Graphics.TEXT_JUSTIFY_CENTER
+        );
+    }
+
+    function drawTiles(dc as Dc, width as Number) as Void {
+        var tileWidth = width - (_metrics.screenPadding * 2);
+        var listTop = _metrics.titleHeight;
+
+        for (var roomIndex = 0; roomIndex < _tiles.size(); roomIndex++) {
+            var tileY = listTop + getTileContentY(roomIndex) - _scrollOffset;
+
+            if (tileY <= dc.getHeight() && tileY + _metrics.tileHeight >= listTop) {
+                _tiles[roomIndex].draw(
+                    dc,
+                    _metrics.screenPadding,
+                    tileY,
+                    tileWidth,
+                    roomIndex == getRoomIndexForFocus() ? getActionIndexForFocus() : -1
+                );
+            }
+        }
+    }
+
+    function updateScrollOffset(dc as Dc) as Void {
+        var viewportHeight = dc.getHeight() - _metrics.titleHeight;
+        var focusedTileCenter = getTileContentY(getRoomIndexForFocus()) + (_metrics.tileHeight / 2);
+        var desiredOffset = focusedTileCenter - (viewportHeight / 2);
+        var maxOffset = getScrollableContentHeight(viewportHeight) - viewportHeight;
+
+        if (maxOffset < 0) {
+            maxOffset = 0;
+        }
+
+        if (desiredOffset < 0) {
+            _scrollOffset = 0;
+        } else if (desiredOffset > maxOffset) {
+            _scrollOffset = maxOffset;
+        } else {
+            _scrollOffset = desiredOffset;
+        }
+    }
+
+    function getTileContentY(roomIndex as Number) as Number {
+        return _metrics.listTopPadding + (roomIndex * (_metrics.tileHeight + _metrics.tileGap));
+    }
+
+    function getScrollableContentHeight(viewportHeight as Number) as Number {
+        var tileListHeight = (_rooms.size() * _metrics.tileHeight) + ((_rooms.size() - 1) * _metrics.tileGap);
+        var bottomPadding = (viewportHeight - _metrics.tileHeight) / 2;
+
+        if (bottomPadding < 0) {
+            bottomPadding = 0;
+        }
+
+        return _metrics.listTopPadding + tileListHeight + bottomPadding;
+    }
+
+    function getRoomNameForFocus() as String {
+        return _rooms[getRoomIndexForFocus()].name;
+    }
+
+    function getActionNameForFocus() as String {
+        return _actions[getActionIndexForFocus()].label;
+    }
+
+    function getRoomIndexForFocus() as Number {
+        var roomIndex = 0;
+        var remainingActions = _focusIndex;
+        var actionsPerRoom = _actions.size();
+
+        while (remainingActions >= actionsPerRoom) {
+            roomIndex++;
+            remainingActions -= actionsPerRoom;
+        }
+
+        return roomIndex;
+    }
+
+    function getActionIndexForFocus() as Number {
+        return _focusIndex % _actions.size();
+    }
 }

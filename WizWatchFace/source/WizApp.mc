@@ -18,7 +18,8 @@ class WizApp extends Application.AppBase {
 
     // Return the initial view of your application here
     function getInitialView() as [Views] or [Views, InputDelegates] {
-        return [ new WizView(), new WizDelegate() ];
+        var view = new WizView();
+        return [ view, new WizDelegate(view) ];
     }
 
     function getGlanceView() as [WatchUi.GlanceView] or [WatchUi.GlanceView, WatchUi.GlanceViewDelegate] or Null {
