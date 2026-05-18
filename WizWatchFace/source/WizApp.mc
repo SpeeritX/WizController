@@ -21,6 +21,10 @@ class WizApp extends Application.AppBase {
         return [ new WizView(), new WizDelegate() ];
     }
 
+    function getGlanceView() as [WatchUi.GlanceView] or [WatchUi.GlanceView, WatchUi.GlanceViewDelegate] or Null {
+        return [ new WizGlanceView() ];
+    }
+
 }
 
 function getApp() as WizApp {

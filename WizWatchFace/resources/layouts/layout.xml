@@ -1,6 +1,6 @@
 <layout id="MainLayout" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">
     <label x="center" y="5" text="@Strings.prompt" color="Graphics.COLOR_WHITE" justification="Graphics.TEXT_JUSTIFY_CENTER" />
-    <button x="40" y="center" width="50" height="50" background="Gfx.COLOR_BLACK">
+    <button x="40" y="center" width="50" height="50" background="Gfx.COLOR_BLACK" behavior="onButton1">
         <state id="stateDefault" color="Graphics.COLOR_RED" />
         <state id="stateHighlighted" color="Graphics.COLOR_BLUE" />
         <state id="stateSelected" color="Graphics.COLOR_GREEN"/>
